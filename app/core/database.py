@@ -196,6 +196,28 @@ CREATE TABLE IF NOT EXISTS system_logs (
     module TEXT NOT NULL,
     message TEXT NOT NULL
 );
+
+-- 15. HISTORIQUE CONVERSATIONNEL PERSISTANT DU SUPERVISEUR
+CREATE TABLE IF NOT EXISTS conversation_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL,
+    role TEXT NOT NULL CHECK(role IN ('user', 'assistant')),
+    agent_used TEXT,
+    content TEXT NOT NULL,
+    created_at TEXT DEFAULT (datetime('now', 'localtime'))
+);
+
+-- 16. APPRENTISSAGE CONTINU (Préférences, corrections et faits mémorisés)
+CREATE TABLE IF NOT EXISTS learned_memories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    category TEXT NOT NULL DEFAULT 'PREFERENCE', -- PREFERENCE | CORRECTION | FACT
+    summary TEXT NOT NULL UNIQUE,
+    source_message TEXT,
+    hit_count INTEGER DEFAULT 1,
+    is_active INTEGER DEFAULT 1,
+    created_at TEXT DEFAULT (datetime('now', 'localtime')),
+    updated_at TEXT DEFAULT (datetime('now', 'localtime'))
+);
 """
 
 

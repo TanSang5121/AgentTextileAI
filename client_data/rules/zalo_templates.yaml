@@ -1,0 +1,50 @@
+templates:
+  BAO_TRE_HAN:
+    title_vi: Thông báo chậm tiến độ đơn hàng
+    target_group: Nhóm Điều Hành Sản Xuất
+    variables:
+    - ma_don
+    - so_ngay
+    - ly_do
+    body: '[THÔNG BÁO SẢN XUẤT]
+
+      Đơn hàng {ma_don} đang chậm {so_ngay} ngày.
+
+      Nguyên nhân: {ly_do}.
+
+      Đề nghị các bộ phận liên quan kiểm tra và báo cáo lại tiến độ khắc phục trong
+      ngày.'
+  CANH_BAO_KCS:
+    title_vi: Cảnh báo lỗi chất lượng KCS
+    target_group: Nhóm KCS & Kỹ Thuật
+    variables:
+    - ma_lo
+    - loi_phat_hien
+    - hanh_dong
+    body: '[CẢNH BÁO KCS]
+
+      Lô sản xuất {ma_lo} phát hiện lỗi: {loi_phat_hien}.
+
+      Yêu cầu xử lý: {hanh_dong}.'
+  NHAC_GIAO_HANG:
+    title_vi: Nhắc lịch xuất hàng
+    target_group: Nhóm Kho & Giao Nhận
+    variables:
+    - ma_don
+    - khach_hang
+    - ngay_giao
+    body: '[LỊCH GIAO HÀNG]
+
+      Đơn hàng {ma_don} (Khách hàng: {khach_hang}) dự kiến xuất vào ngày {ngay_giao}.
+
+      Kho vui lòng chuẩn bị đủ chứng từ và kiểm tra đóng gói.'
+allowed_groups:
+- Cloud của tôi
+- My Documents
+- Nhóm Điều Hành Sản Xuất
+- Nhóm KCS & Kỹ Thuật
+- Nhóm Kho & Giao Nhận
+- Nhóm Nhuộm & Hoàn Tất
+- Nhóm Dệt Kim
+- Thuan Nguyen
+auto_press_enter: true

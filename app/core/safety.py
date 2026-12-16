@@ -57,7 +57,9 @@ class SafetyGate:
             return "Không tìm thấy thao tác để hủy."
         return f"Đã hủy thao tác [{action_id}]."
 
-    def confirm_and_execute(self, action_id: str, rules_manager: RulesManager | None = None) -> str:
+    def confirm_and_execute(
+            self, action_id: str, rules_manager: RulesManager | None = None, zalo_mgr=None
+        ) -> str:
         """Exécute l'action uniquement après accord explicite de l'utilisateur."""
         action = self.pending.pop(action_id, None)
         if not action:
@@ -123,7 +125,17 @@ class SafetyGate:
             self._audit(action, before={"id": row_id, "deleted_at": None}, after={"deleted_at": "NOW"})
             self.db.commit()
             return f"Đã ẩn bản ghi #{row_id} trong '{table}' (có thể khôi phục)."
-
+        if action.action_type == "ZALO_SEND":
+                if zalo_mgr is None:
+                    raise ValueError("ZaloTemplateManager requis pour ZALO_SEND.")
+                status = zalo_mgr.execute_confirmed_send(
+                    template_code=action.payload["template_code"],
+                    target_group=action.payload["target_group"],
+                    rendered_message=action.payload["rendered_message"],
+                )
+                self._audit(action, before=None, after=action.payload)
+                self.db.commit()
+                return status
         return "Loại thao tác chưa được hỗ trợ."
 
     def restore_file(self, trash_id: int) -> str:

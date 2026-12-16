@@ -5,6 +5,7 @@ from app.config import MEMORIES_DIR
 from app.core.llm_client import LocalLLMClient
 from app.core.permissions import assert_table_allowed
 from app.core.rules_manager import RulesManager
+from app.rag.indexer import IsolatedRAGIndexer
 
 AGENT_ROLES_VI = {
     "documentation": (
@@ -31,7 +32,7 @@ AGENT_ROLES_VI = {
 
 
 class IsolatedAgent:
-    """Agent spécialisé isolé : mémoire propre, règles propres, accès SQLite filtré."""
+    """Agent spécialisé isolé : mémoire propre, règles propres, SQLite filtré et RAG isolé."""
 
     def __init__(
         self,
@@ -39,6 +40,7 @@ class IsolatedAgent:
         db_conn: sqlite3.Connection,
         rules_mgr: RulesManager,
         llm: LocalLLMClient,
+        rag: IsolatedRAGIndexer | None = None,
         memories_dir: Path = MEMORIES_DIR,
     ):
         if name not in AGENT_ROLES_VI:
@@ -47,6 +49,7 @@ class IsolatedAgent:
         self.db = db_conn
         self.rules_mgr = rules_mgr
         self.llm = llm
+        self.rag = rag
         self.memory_file = memories_dir / f"{name}.json"
         self.memory_file.parent.mkdir(parents=True, exist_ok=True)
 
@@ -65,7 +68,6 @@ class IsolatedAgent:
             json.dump(history[-30:], f, ensure_ascii=False, indent=2)
 
     def _get_allowed_db_snapshot(self) -> str:
-        """Lit uniquement les tables autorisées pour cet agent (isolation stricte)."""
         lines = []
         if self.name == "sales":
             assert_table_allowed(self.name, "clients", "read")
@@ -94,18 +96,28 @@ class IsolatedAgent:
 
         return "\n".join(lines) if lines else "Không có dữ liệu bảng liên quan."
 
-    def respond(self, user_message: str, extra_context: str = "") -> str:
+    def _get_rag_context(self, query: str) -> str:
+        if self.rag is None:
+            return ""
+        hits = self.rag.search(self.name, query, top_k=3)
+        if not hits:
+            return ""
+        snippets = [f"- [Tài liệu: {h['file_name']}] {h['text']}" for h in hits]
+        return "TRÍCH ĐOẠN TÀI LIỆU NỘI BỘ LIÊN QUAN:\n" + "\n".join(snippets)
+
+    def respond(self, user_message: str) -> str:
         active_rules = self.rules_mgr.load_rules_for_agent(self.name)
         rules_text = "\n".join(f"- {r['summary_vi']}" for r in active_rules) or "Chưa có quy tắc riêng."
         db_snapshot = self._get_allowed_db_snapshot()
+        rag_context = self._get_rag_context(user_message)
 
         system_prompt = (
             f"{AGENT_ROLES_VI[self.name]}\n\n"
             f"QUY TẮC BẮT BUỘC:\n{rules_text}\n\n"
-            f"DỮ LIỆU NỘI BỘ ĐƯỢC PHÉP TRUY CẬP:\n{db_snapshot}\n"
-            f"{extra_context}\n\n"
-            "Luôn trả lời bằng tiếng Việt rõ ràng, chuyên nghiệp, đúng trọng tâm cho Giám đốc. "
-            "Nếu không có dữ liệu cụ thể trong hệ thống, hãy nói rõ chứ tuyệt đối không bịa số liệu."
+            f"DỮ LIỆU NỘI BỘ ĐƯỢC PHÉP TRUY CẬP:\n{db_snapshot}\n\n"
+            f"{rag_context}\n\n"
+            "Luôn trả lời bằng tiếng Việt rõ ràng, đúng trọng tâm cho Giám đốc. "
+            "Nếu thông tin lấy từ tài liệu nội bộ, hãy nêu rõ tên tệp nguồn. Không tự ý bịa số liệu."
         )
 
         messages = [{"role": "system", "content": system_prompt}]

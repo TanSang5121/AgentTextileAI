@@ -1,12 +1,19 @@
 import os
 from pathlib import Path
+import sys
 
-# Dossier racine du projet (ex: C:\TextileAI)
-BASE_DIR = Path(__file__).resolve().parent.parent
+if getattr(sys, "frozen", False):
+    # Mode logiciel installé (.exe) : les données vont dans Documents\TextileAI_Data
+    BASE_DIR = Path(sys.executable).resolve().parent
+    DEFAULT_DATA_DIR = Path.home() / "Documents" / "TextileAI_Data"
+else:
+    # Mode développement (VS Code)
+    BASE_DIR = Path(__file__).resolve().parent.parent
+    DEFAULT_DATA_DIR = BASE_DIR / "client_data"
 
 # Séparation stricte entre le code (app/) et les données du client (client_data/)
 APP_DIR = BASE_DIR / "app"
-CLIENT_DATA_DIR = Path(os.getenv("TEXTILE_AI_DATA_DIR", BASE_DIR / "client_data"))
+CLIENT_DATA_DIR = Path(os.getenv("TEXTILE_AI_DATA_DIR", DEFAULT_DATA_DIR))
 
 # Sous-dossiers de client_data/
 DOCS_DIR = CLIENT_DATA_DIR / "Documents"
@@ -20,7 +27,7 @@ LOGS_DIR = CLIENT_DATA_DIR / "logs"
 
 # Paramètres IA 100 % locaux (aucune donnée ne sort du PC)
 OLLAMA_HOST = "http://127.0.0.1:11434"
-LLM_MODEL = "qwen3:4b"                # Adapté à ton GPU 6 Go VRAM
+LLM_MODEL = "qwen3:4b-instruct"                # Adapté à ton GPU 6 Go VRAM
 EMBED_MODEL = "qwen3-embedding:0.6b"  # Utilisé plus tard pour le RAG
 
 # Dossiers documentaires surveillés par agent

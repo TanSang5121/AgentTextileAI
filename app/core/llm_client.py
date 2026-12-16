@@ -6,7 +6,7 @@ THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", flags=re.DOTALL)
 
 
 class LocalLLMClient:
-    """Client Ollama strictement local (aucune connexion externe)."""
+    """Client Ollama strictement local avec protection anti-boucle."""
 
     def __init__(self, host: str = OLLAMA_HOST, model: str = LLM_MODEL):
         self.client = ollama.Client(host=host)
@@ -18,23 +18,30 @@ class LocalLLMClient:
         temperature: float = 0.2,
         json_mode: bool = False,
         think: bool = False,
+        max_tokens: int = 1024,
     ) -> str:
         kwargs = {
             "model": self.model,
             "messages": messages,
             "options": {
-                "temperature": temperature,
-                "num_ctx": 4096,  # Optimisé pour GPU 6 Go VRAM / 8 Go RAM
+                "temperature": max(temperature, 0.1) if json_mode else temperature,
+                "num_ctx": 4096,
+                "num_predict": 350 if json_mode else max_tokens,
+                "repeat_penalty": 1.15,
             },
         }
         if json_mode:
             kwargs["format"] = "json"
 
         try:
-            response = self.client.chat(**kwargs, think=think)
-        except TypeError:
-            # Compatibilité si une version plus ancienne du paquet ollama est installée
+            response = self.client.chat(**kwargs)
+        except Exception:
+            kwargs.pop("format", None)
+            kwargs["options"]["temperature"] = 0.2
+            kwargs["options"]["repeat_penalty"] = 1.2
             response = self.client.chat(**kwargs)
 
-        content = response["message"]["content"]
-        return THINK_BLOCK_RE.sub("", content).strip()
+        text = THINK_BLOCK_RE.sub("", response["message"]["content"])
+        if "</think>" in text:
+            text = text.split("</think>")[-1]
+        return text.strip()
