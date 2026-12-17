@@ -31,8 +31,13 @@ def build_chat_app(page: ft.Page, supervisor: Supervisor, on_backup_click) -> No
     loading_ring = ft.ProgressRing(width=18, height=18, stroke_width=2, visible=False)
 
     def add_message_bubble(text: str, is_user: bool) -> None:
+        content_widget = (
+            ft.Text(text, selectable=True, size=14, color=ft.Colors.BLACK87)
+            if is_user
+            else ft.Markdown(text, selectable=True, extension_set=ft.MarkdownExtensionSet.GITHUB_WEB)
+        )
         bubble = ft.Container(
-            content=ft.Text(text, selectable=True, size=14, color=ft.Colors.BLACK87),
+            content=content_widget,
             bgcolor=ft.Colors.BLUE_100 if is_user else ft.Colors.WHITE,
             border_radius=12,
             padding=12,
@@ -219,6 +224,20 @@ def build_chat_app(page: ft.Page, supervisor: Supervisor, on_backup_click) -> No
             with ui_lock:
                 answer, pending = supervisor.handle_message(msg)
             add_message_bubble(answer, is_user=False)
+            if supervisor.last_learned_note:
+                note = supervisor.last_learned_note
+                btn_undo = ft.TextButton("Hoàn tác (Xóa ghi nhớ)")
+                note_lbl = ft.Text(f"🧠 Đã ghi nhớ sở thích: {note['summary']}", size=12, color=ft.Colors.GREY_700)
+
+                def undo_memory(_):
+                    supervisor.memory.forget_fact(note["id"])
+                    btn_undo.disabled = True
+                    note_lbl.value = f"🗑️ Đã xóa ghi nhớ: {note['summary']}"
+                    page.update()
+
+                btn_undo.on_click = undo_memory
+                chat_list.controls.append(ft.Row([note_lbl, btn_undo], spacing=8))
+                page.update()
             if pending:
                 add_confirmation_card(pending)
         except Exception as err:
@@ -239,6 +258,12 @@ def build_chat_app(page: ft.Page, supervisor: Supervisor, on_backup_click) -> No
             bfile = on_backup_click()
         add_message_bubble(f"💾 Đã sao lưu an toàn dữ liệu hệ thống: {bfile.name}", is_user=False)
 
+    def trigger_reset_chat(_):
+        with ui_lock:
+            supervisor.memory.clear_conversation(clear_learned=False)
+        chat_list.controls.clear()
+        add_message_bubble("🧹 Đã làm mới cuộc trò chuyện. Mời Giám đốc đặt câu hỏi mới!", is_user=False)
+
     header = ft.Container(
         content=ft.Row(
             [
@@ -249,7 +274,13 @@ def build_chat_app(page: ft.Page, supervisor: Supervisor, on_backup_click) -> No
                     ],
                     spacing=2,
                 ),
-                ft.OutlinedButton("Sao lưu ngay", icon=ft.Icons.BACKUP, on_click=trigger_backup),
+                ft.Row(
+                    [
+                        ft.OutlinedButton("Làm mới chat", icon=ft.Icons.REFRESH, on_click=trigger_reset_chat),
+                        ft.OutlinedButton("Sao lưu ngay", icon=ft.Icons.BACKUP, on_click=trigger_backup),
+                    ],
+                    spacing=8,
+                ),
             ],
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
         ),

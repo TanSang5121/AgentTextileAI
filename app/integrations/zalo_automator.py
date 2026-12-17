@@ -240,13 +240,16 @@ class ZaloTemplateManager:
             self._focus_zalo_window()
 
             # 1. Recherche du groupe dans Zalo PC (Ctrl+F -> coller nom -> Entrée)
+            time.sleep(0.3)
             _press_combo(VK_CONTROL, VK_F)
             time.sleep(0.5)
+            _press_combo(VK_CONTROL, 0x41)  # Ctrl+A pour effacer une ancienne recherche éventuelle
+            time.sleep(0.1)
             pyperclip.copy(target_group)
             _press_combo(VK_CONTROL, VK_V)
-            time.sleep(1.3)
+            time.sleep(2.0)  # Laisse le temps à Zalo de charger les résultats au 1er lancement
             _press_key(VK_RETURN)
-            time.sleep(0.7)
+            time.sleep(1.2)  # Laisse le temps au curseur de descendre dans la zone de message
 
             # 2. Coller le message vietnamien exact
             pyperclip.copy(rendered_message)
