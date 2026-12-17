@@ -4,9 +4,7 @@ import uuid
 
 class PersistentMemoryManager:
     """
-    Mémoire persistante SQLite pour le Superviseur :
-    - Sauvegarde l'historique des échanges entre les sessions (même après fermeture du .exe).
-    - Enregistre automatiquement les préférences, corrections et faits utiles (plafonné pour ne pas saturer le LLM 4B).
+    Mémoire persistante SQLite avec isolation par agent et droit à l'oubli (Hoàn tác).
     """
 
     def __init__(self, db_conn: sqlite3.Connection):
@@ -24,8 +22,8 @@ class PersistentMemoryManager:
         )
         self.db.commit()
 
-    def get_recent_history(self, limit_messages: int = 10) -> list[dict]:
-        """Charge les derniers échanges toutes sessions confondues (continuité après redémarrage)."""
+    def get_recent_history(self, limit_messages: int = 8) -> list[dict]:
+        """Historique global récent pour le Superviseur."""
         rows = self.db.execute(
             """SELECT role, content FROM (
                    SELECT id, role, content FROM conversation_history
@@ -35,11 +33,31 @@ class PersistentMemoryManager:
         ).fetchall()
         return [{"role": r["role"], "content": r["content"]} for r in rows]
 
-    def save_learned_fact(self, summary: str, category: str = "PREFERENCE", source_message: str = "") -> bool:
-        """Enregistre ou rafraîchit une préférence/correction apprise en continu (avec déduplication)."""
+    def get_agent_history(self, agent_name: str, limit_messages: int = 4) -> list[dict]:
+        """Mémoire strictement isolée : un sous-agent ne lit QUE son propre historique de domaine."""
+        rows = self.db.execute(
+            """SELECT role, content FROM (
+                   SELECT id, role, content FROM conversation_history
+                   WHERE agent_used = ?
+                   ORDER BY id DESC LIMIT ?
+               ) ORDER BY id ASC""",
+            (agent_name, limit_messages),
+        ).fetchall()
+        return [{"role": r["role"], "content": r["content"]} for r in rows]
+
+    def get_last_agent_used(self) -> str | None:
+        row = self.db.execute(
+            "SELECT agent_used FROM conversation_history WHERE role = 'assistant' ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        if row and row["agent_used"] != "supervisor":
+            return row["agent_used"]
+        return None
+
+    def save_learned_fact(self, summary: str, category: str = "PREFERENCE", source_message: str = "") -> int | None:
+        """Enregistre uniquement des préférences courtes (max 140 car.) et retourne l'ID pour permettre Hoàn tác."""
         clean = summary.strip()
-        if not clean or len(clean) < 4:
-            return False
+        if not clean or len(clean) < 5 or len(clean) > 140:
+            return None
 
         self.db.execute(
             """INSERT INTO learned_memories (category, summary, source_message)
@@ -50,11 +68,20 @@ class PersistentMemoryManager:
                    updated_at = datetime('now', 'localtime')""",
             (category, clean, source_message),
         )
+        row = self.db.execute("SELECT id FROM learned_memories WHERE summary = ?", (clean,)).fetchone()
         self.db.commit()
-        return True
+        return int(row["id"]) if row else None
 
-    def get_active_memories(self, limit: int = 15) -> list[str]:
-        """Récupère les 15 apprentissages les plus récents pour les réinjecter au Superviseur."""
+    def forget_fact(self, fact_id: int) -> bool:
+        """Annule un souvenir appris automatiquement (bouton Hoàn tác)."""
+        cur = self.db.execute(
+            "UPDATE learned_memories SET is_active = 0, updated_at = datetime('now', 'localtime') WHERE id = ?",
+            (fact_id,),
+        )
+        self.db.commit()
+        return cur.rowcount > 0
+
+    def get_active_memories(self, limit: int = 10) -> list[str]:
         rows = self.db.execute(
             """SELECT category, summary FROM learned_memories
                WHERE is_active = 1
@@ -63,3 +90,10 @@ class PersistentMemoryManager:
             (limit,),
         ).fetchall()
         return [f"[{r['category']}] {r['summary']}" for r in rows]
+
+    def clear_conversation(self, clear_learned: bool = False) -> None:
+        """Réinitialise uniquement la discussion affichée (sans toucher aux préférences ni au RAG)."""
+        self.db.execute("DELETE FROM conversation_history")
+        if clear_learned:
+            self.db.execute("UPDATE learned_memories SET is_active = 0")
+        self.db.commit()
